@@ -1,0 +1,42 @@
+# Copy to ~/.dbt/profiles.yml and fill in your own values.
+# Nothing in this repository contains real credentials: every value below is
+# either a placeholder or read from an environment variable.
+
+meridiana_analytics:
+  target: dev
+  outputs:
+
+    # Developer target: Snowflake, personal schema. `generate_schema_name`
+    # prefixes the custom schema here, so two developers never collide.
+    dev:
+      type: snowflake
+      account: "${{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "${{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: externalbrowser      # SSO; no password stored anywhere
+      role: TRANSFORMER
+      warehouse: WH_TRANSFORM_XS
+      database: MERIDIANA
+      schema: dbt_dev
+      threads: 8
+      client_session_keep_alive: false
+
+    # Production target. The only target where `generate_schema_name` uses the
+    # custom schema verbatim, because the insurer report and the BI layer read
+    # fixed schema names. Run from the deployment repository, not from a laptop.
+    prod:
+      type: snowflake
+      account: "${{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "${{ env_var('SNOWFLAKE_USER') }}"
+      private_key_path: "${{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      role: TRANSFORMER_PROD
+      warehouse: WH_TRANSFORM_S
+      database: MERIDIANA
+      schema: analytics
+      threads: 8
+
+    # Continuous integration: DuckDB, so the whole project builds and every
+    # test runs on a pull request without a warehouse and without credentials.
+    ci:
+      type: duckdb
+      path: "target/ci.duckdb"
+      threads: 4

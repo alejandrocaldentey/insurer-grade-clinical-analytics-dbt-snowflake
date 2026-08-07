@@ -1,0 +1,49 @@
+name: meridiana_analytics
+version: "1.0.0"
+config-version: 2
+
+profile: meridiana_analytics
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Date the extract was cut. Everything downstream reasons against this date
+  # instead of current_date(), so the project is deterministic and CI is stable.
+  extract_cutoff_date: "2026-07-31"
+  # Follow-up window used by the insurer contract (days).
+  readmission_window_days: 30
+  # Reads raw data from seeds (demo/CI) instead of Snowflake sources.
+  use_seeds_as_raw: true
+
+models:
+  meridiana_analytics:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: ephemeral
+    marts:
+      +materialized: table
+      +schema: marts
+
+seeds:
+  meridiana_analytics:
+    +schema: raw
+    raw_encounters:
+      +column_types:
+        admission_ts: timestamp
+        discharge_ts: timestamp
+        _extracted_at: timestamp
+    raw_patients:
+      +column_types:
+        created_at: date
+        _extracted_at: timestamp
+    raw_patient_transfers:
+      +column_types:
+        effective_from: date
+        _extracted_at: timestamp

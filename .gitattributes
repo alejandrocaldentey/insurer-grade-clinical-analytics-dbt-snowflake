@@ -1,0 +1,8 @@
+# The CI job regenerates the seeds and fails on any diff. Without this, a
+# checkout that normalises line endings would produce a diff of every row and
+# a red build with no real change behind it.
+seeds/*.csv text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.py text eol=lf
