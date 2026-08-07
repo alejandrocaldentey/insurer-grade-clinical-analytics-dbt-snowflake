@@ -1,0 +1,67 @@
+version: 2
+
+models:
+  - name: stg_meridiana__encounters
+    description: >
+      Encounters as delivered, typed and renamed. **Not deduplicated**: the raw
+      layer re-delivers rows on pipeline retries and deduplication is a business
+      decision, so it happens one layer up, explicitly and testably.
+    columns:
+      - name: encounter_id
+        description: Business key of the encounter. Not unique here (see description).
+        data_tests: [not_null]
+      - name: patient_id
+        data_tests: [not_null]
+      - name: admission_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["emergency", "planned"]
+      - name: discharge_disposition
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["home", "transfer", "deceased"]
+
+  - name: stg_meridiana__patients
+    columns:
+      - name: patient_id
+        data_tests: [unique, not_null]
+
+  - name: stg_meridiana__patient_transfers
+    description: Change log of patient-to-service assignments. Source of the SCD2 dimension.
+    columns:
+      - name: transfer_id
+        data_tests: [unique, not_null]
+      - name: patient_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_meridiana__patients')
+                field: patient_id
+
+  - name: stg_meridiana__practitioners
+    columns:
+      - name: practitioner_id
+        data_tests: [unique, not_null]
+
+  - name: stg_meridiana__encounter_practitioners
+    description: >
+      Bridge table. Grain is one row per (encounter, practitioner) pair, so an
+      encounter appears as many times as practitioners were involved in it.
+    columns:
+      - name: encounter_id
+        data_tests: [not_null]
+      - name: practitioner_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_meridiana__practitioners')
+                field: practitioner_id
+
+  - name: stg_meridiana__services
+    columns:
+      - name: service_code
+        data_tests: [unique, not_null]

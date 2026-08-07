@@ -1,0 +1,45 @@
+version: 2
+
+sources:
+  - name: meridiana_raw
+    description: >
+      Landing zone in Snowflake. Written by Airbyte from the three EHR instances
+      (one per centre). Never modified by dbt: read-only for this project.
+    # Parameterised so the project can be pointed at another account's landing
+    # zone without editing this file: override with
+    # `dbt build --vars '{raw_database: OTHER_DB, raw_schema: OTHER_SCHEMA}'`.
+    database: "{{ var('raw_database', 'MERIDIANA') }}"
+    schema: "{{ var('raw_schema', 'RAW') }}"
+    tables:
+      # Freshness is declared per table, not at source level: only the three
+      # transactional feeds carry a load timestamp. Declaring it globally would
+      # make `dbt source freshness` fail on the reference tables, which is a
+      # false alarm and trains people to ignore the check.
+      - name: encounters
+        description: One row per encounter as delivered by the EHR. Re-deliveries happen.
+        loaded_at_field: _extracted_at
+        freshness:
+          warn_after: {count: 26, period: hour}
+          error_after: {count: 48, period: hour}
+      - name: patients
+        description: Patient master record. Mutable in the source system.
+        loaded_at_field: _extracted_at
+        freshness:
+          warn_after: {count: 26, period: hour}
+          error_after: {count: 48, period: hour}
+      - name: patient_transfers
+        description: >
+          Change log of the service a patient is assigned to. This is the source
+          of truth for the historical (SCD2) patient dimension.
+        loaded_at_field: _extracted_at
+        freshness:
+          warn_after: {count: 26, period: hour}
+          error_after: {count: 48, period: hour}
+      - name: practitioners
+        description: Practitioner master record. Reference data, no load timestamp.
+      - name: encounter_practitioners
+        description: >
+          Bridge between encounters and practitioners. An encounter can involve
+          an attending practitioner plus one or more consulting practitioners.
+      - name: services
+        description: Clinical service catalogue. Reference data, no load timestamp.
