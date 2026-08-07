@@ -1,0 +1,62 @@
+name: dbt CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test the project (DuckDB)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dbt
+        run: pip install --quiet dbt-core~=1.12.0 dbt-duckdb~=1.10.0
+
+      - name: Regenerate the synthetic seeds and fail if they drifted
+        # The generator is deterministic. If the committed CSVs no longer match
+        # what the script produces, the data and the code have diverged.
+        run: |
+          python tools/generate_synthetic_data.py
+          git diff --exit-code --stat seeds/
+
+      - name: dbt deps
+        run: dbt deps
+
+      - name: dbt build (all models, all tests)
+        run: dbt build --target ci
+        env:
+          DBT_PROFILES_DIR: ./ci
+
+      - name: dbt docs generate
+        run: dbt docs generate --target ci
+        env:
+          DBT_PROFILES_DIR: ./ci
+
+  guardrails:
+    name: Repository guardrails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: No credentials committed
+        run: python tools/check_no_secrets.py
+
+      - name: No real warehouse identifiers in tracked files
+        run: python tools/check_no_secrets.py --hostnames

@@ -1,0 +1,44 @@
+name: Regenerate seeds
+
+# The synthetic raw layer is generated, not hand-written: `tools/generate_synthetic_data.py`
+# is deterministic, so the CSVs under `seeds/` are a pure function of that script.
+# They are committed anyway, because "clone it and get a green build" is a property
+# this repository is supposed to have and a generated-at-build-time seed would break
+# `dbt docs` and any tooling that reads the repo without running Python first.
+#
+# This workflow is how those CSVs are refreshed after the generator changes: run it,
+# and it commits whatever the generator now produces. The `dbt CI` workflow then
+# guards the invariant from the other side - it regenerates and fails if the
+# committed CSVs and the script have drifted apart.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    name: Regenerate the synthetic seeds and commit them
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate
+        run: python tools/generate_synthetic_data.py
+
+      - name: Commit if anything changed
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seeds/
+          if git diff --cached --quiet; then
+            echo "Seeds already match the generator; nothing to commit."
+          else
+            git commit -m "Regenerate synthetic seeds from tools/generate_synthetic_data.py"
+            git push
+          fi
