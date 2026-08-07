@@ -1,0 +1,8 @@
+# Profile used by CI only. DuckDB, file-backed, no credentials of any kind.
+meridiana_analytics:
+  target: ci
+  outputs:
+    ci:
+      type: duckdb
+      path: "target/ci.duckdb"
+      threads: 4
