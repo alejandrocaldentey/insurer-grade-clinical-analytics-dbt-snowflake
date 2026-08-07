@@ -1,0 +1,9 @@
+service_code,service_name,service_group
+NEF,Nephrology,Medical
+CAR,Cardiology,Medical
+PNE,Pneumology,Medical
+INT,Internal Medicine,Medical
+TRA,Trauma & Orthopaedics,Surgical
+GEN,General Surgery,Surgical
+ONC,Oncology,Medical
+URG,Emergency Medicine,Medical
