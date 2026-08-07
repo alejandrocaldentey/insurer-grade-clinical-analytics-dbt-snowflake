@@ -1,0 +1,12 @@
+version: 2
+
+models:
+  - name: int_encounters__deduplicated
+    description: >
+      One row per encounter business key. Ephemeral: it exists to make the
+      deduplication rule explicit and reviewable, not to be queried directly.
+  - name: int_encounters__readmission_flagged
+    description: >
+      Encounters with the contractual readmission flag attached. Ephemeral.
+      This is the only place in the project where the readmission definition is
+      written down.
