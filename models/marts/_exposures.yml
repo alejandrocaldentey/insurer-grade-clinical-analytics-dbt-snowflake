@@ -1,0 +1,36 @@
+version: 2
+
+exposures:
+  - name: nortia_monthly_quality_report
+    label: "Nortia — monthly quality & activity report"
+    type: analysis
+    maturity: high
+    url: https://example.invalid/meridiana/nortia-monthly
+    description: >
+      The report sent to the insurer every month under Annex II of the
+      value-based contract. Anything upstream of this exposure is contractual:
+      a silent change here is a change to what the clinic gets paid.
+      The report reads `fct_readmissions_monthly` filtered on
+      `is_observation_complete = true`; the month still inside its follow-up
+      window is shown separately and labelled provisional, never folded into
+      the contractual series (decision 8).
+    depends_on:
+      - ref('fct_readmissions_monthly')
+      - ref('dim_service')
+    owner:
+      name: Meridiana — Data & Analytics
+      email: data@example.invalid
+
+  - name: clinical_ops_activity_dashboard
+    label: "Clinical operations — activity dashboard"
+    type: dashboard
+    maturity: low
+    url: https://example.invalid/meridiana/activity
+    description: Internal weekly activity and length-of-stay monitoring.
+    depends_on:
+      - ref('fct_encounters')
+      - ref('dim_practitioner')
+      - ref('dim_date')
+    owner:
+      name: Meridiana — Data & Analytics
+      email: data@example.invalid
