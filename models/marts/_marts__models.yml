@@ -1,0 +1,252 @@
+version: 2
+
+models:
+
+  - name: dim_date
+    description: >
+      Calendar dimension, built for the BI layer to join against. The fact
+      tables carry plain dates rather than date surrogate keys; see section 6 of
+      docs/ARCHITECTURE.md, where that inconsistency is stated rather than left
+      for the reader to find.
+    columns:
+      - name: date_day
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        description: First day of the calendar month the day belongs to.
+        data_tests: [not_null]
+      - name: calendar_year
+        data_tests: [not_null]
+      - name: calendar_month
+        data_tests: [not_null]
+      - name: calendar_quarter
+        data_tests: [not_null]
+
+  - name: dim_service
+    description: "Clinical service dimension. Grain: one row per service."
+    columns:
+      - name: service_sk
+        data_tests: [unique, not_null]
+      - name: service_code
+        data_tests: [unique, not_null]
+
+  - name: dim_practitioner
+    description: "Practitioner dimension. Grain: one row per practitioner."
+    columns:
+      - name: practitioner_sk
+        data_tests: [unique, not_null]
+
+  - name: dim_patient
+    description: >
+      Type 2 patient dimension. Grain: one row per patient per validity period.
+      A patient transferred twice has three rows. Exactly one row per patient
+      has `is_current = true`.
+    columns:
+      - name: patient_sk
+        data_tests: [unique, not_null]
+      - name: patient_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_meridiana__patients')
+                field: patient_id
+      - name: service_code
+        description: >
+          Service the patient was assigned to during this validity period. The
+          only foreign key in the project that points at a business key rather
+          than at a surrogate key, because the dimension is built before the
+          service dimension exists.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_service')
+                field: service_code
+      - name: birth_year
+        description: >
+          Year of birth. Year only - no date of birth is carried into the
+          warehouse.
+        data_tests: [not_null]
+      - name: is_current
+        description: True for the version in force at the extract cut-off.
+        data_tests: [not_null]
+      - name: valid_from
+        description: First day this version is in force.
+        data_tests: [not_null]
+      - name: valid_to
+        description: >
+          Last day this version is in force, inclusive. `9999-12-31` for the
+          current version, so the as-of join needs no null handling.
+        data_tests: [not_null]
+
+  - name: fct_encounters
+    description: >
+      Encounter fact table. Grain: one row per encounter (one hospital stay).
+      This is the table the monthly activity invoiced to the insurer is derived
+      from, so its grain is contractual, not cosmetic.
+      The `unique` test is placed on the business key as well as on the
+      surrogate key on purpose: a surrogate key built from more columns than the
+      declared grain stays unique while the grain is broken, so testing only the
+      surrogate key would guard a grain nobody declared.
+    columns:
+      - name: encounter_sk
+        description: >
+          Surrogate key of the fact, built from `encounter_id` alone so that it
+          carries exactly the declared grain.
+        data_tests: [unique, not_null]
+      - name: encounter_id
+        description: Encounter business key. One row per encounter, tested.
+        data_tests: [unique, not_null]
+      - name: patient_id
+        description: Patient business key, carried for traceability to the source.
+        data_tests: [not_null]
+      - name: patient_sk
+        description: >
+          Patient dimension version valid on the admission date (not the current
+          version). `not_null` as well as `relationships`: the as-of join is a
+          left join, and `relationships` ignores nulls, so on its own it would
+          let an encounter with no resolvable patient version through.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_patient')
+                field: patient_sk
+      - name: service_sk
+        description: >
+          Service that treated the stay, taken from the episode. This is the
+          service the activity is invoiced under.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_service')
+                field: service_sk
+      - name: assigned_service_sk
+        description: >
+          Service the patient was assigned to on the admission date, resolved
+          against the Type 2 dimension. Differs from `service_sk` on most
+          encounters; see decision 3.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_service')
+                field: service_sk
+      - name: attending_practitioner_sk
+        description: >
+          Attending practitioner for the stay. The care team is a bridge at
+          (encounter, practitioner) grain and is collapsed to encounter grain
+          before this select; the full care team lives in the bridge, not here.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_practitioner')
+                field: practitioner_sk
+      - name: practitioner_count
+        description: >
+          Number of practitioners recorded on the stay's care team. Not
+          defaulted to zero when the bridge has no row: a missing care team is
+          unknown, not "nobody treated the patient", and `not_null` is what
+          surfaces it.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                inclusive: true
+      - name: length_of_stay_days
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: is_readmitted_within_window
+        description: >
+          True if the patient was readmitted unplanned within
+          `readmission_window_days` of this discharge. Definition lives in
+          int_encounters__readmission_flagged; see decision 5.
+        data_tests: [not_null]
+      - name: center_code
+        description: Site of the hospital group where the stay took place.
+        data_tests: [not_null]
+      - name: admission_type
+        description: "`emergency` or `planned`, as delivered by the EHR."
+        data_tests: [not_null]
+      - name: discharge_disposition
+        description: "`home`, `transfer` or `deceased`. A deceased patient is not an index stay."
+        data_tests: [not_null]
+      - name: days_to_next_admission
+        description: >
+          Days between this discharge and the patient's next admission. Null
+          when there is no later admission in the extract; that null is expected
+          and is not a data quality problem.
+      - name: source_file
+        description: Raw extract the row was delivered in. Kept for lineage.
+        data_tests: [not_null]
+      - name: extracted_at
+        description: Timestamp of the delivery the row came from. Kept for lineage.
+        data_tests: [not_null]
+
+  - name: fct_readmissions_monthly
+    description: >
+      The insurer report. Grain: one row per (discharge month, clinical service).
+      `readmission_rate_pct` is the contractual quality metric and drives the
+      penalty clause, so it has to be comparable month over month. Months whose
+      follow-up window has not closed yet are published with
+      `is_observation_complete = false` rather than dropped, so a provisional
+      number is never mistaken for a final one.
+    columns:
+      - name: readmission_month_sk
+        data_tests: [unique, not_null]
+      - name: discharge_month
+        data_tests: [not_null]
+      - name: service_sk
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_service')
+                field: service_sk
+      - name: index_stays
+        description: Index stays discharged in the month.
+        data_tests: [not_null]
+      - name: readmissions_within_window
+        description: >
+          Index stays in the month followed by an unplanned readmission inside
+          `readmission_window_days`.
+        data_tests: [not_null]
+      - name: service_code
+        description: Business key of the clinical service.
+        data_tests: [not_null]
+      - name: avg_length_of_stay_days
+        description: >
+          Mean length of stay **of the index stays in the month**, not of every
+          stay: this table is filtered to index stays before aggregating.
+        data_tests: [not_null]
+      - name: readmission_rate_pct
+        description: >
+          Unplanned readmissions within `readmission_window_days` divided by
+          index stays, as a percentage. The window is a project variable, so the
+          number in the README is the current value, not a constant of the model.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 100
+                inclusive: true
+      - name: last_discharge_day
+        description: Last calendar day the discharge month can contain.
+        data_tests: [not_null]
+      - name: fully_observed_through
+        description: >
+          Latest discharge date that has already had the full contractual
+          follow-up window before the extract was cut.
+        data_tests: [not_null]
+      - name: is_observation_complete
+        description: >
+          False while the month can still gain readmissions. A month published
+          with this flag false is provisional and its rate will rise. Consumers
+          that need a stable series filter on it; see Decision 8.
+        data_tests: [not_null]
