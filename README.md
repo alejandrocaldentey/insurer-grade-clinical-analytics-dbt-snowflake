@@ -41,6 +41,24 @@ monthly exports. Two analysts produced two different readmission rates in the
 same month, and nobody could explain why last month's figure had changed since
 it was first sent. That is a governance failure, not an arithmetic one.
 
+## Is it ready for an AI agent?
+
+An agent is only as reliable as the architecture under it. Every case in
+[my portfolio](https://github.com/alejandrocaldentey) is checked against the same five layers.
+
+| Layer | Status | In this repository |
+|---|---|---|
+| **1. Tested data** | ✅ | 79 tests on every pull request, including the grain of every table |
+| **2. Certified metrics** | ✅ | The readmission rule is written once, in [one file](models/intermediate/int_encounters__readmission_flagged.sql) |
+| **3. Tools for the agent** | ⚪ | A reviewer that builds the project before and after a change and compares the contractual rate |
+| **4. Measured agent** | ⚪ | Planted changes that alter the definition without breaking a single test: does it catch them? |
+| **5. A person decides** | 🟡 | Changes already go through a pull request. The agent would comment on it, never merge it |
+
+✅ works · 🟡 in part · ⚪ designed only
+
+**Why it matters here:** the number is contractual. The risk is not an agent that answers badly, but a
+change that nobody notices.
+
 ## What this repository contains
 
 | Layer | What it does | Why it exists |
